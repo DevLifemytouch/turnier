@@ -38,13 +38,13 @@ Dauert etwa 15 Minuten. Die Namen der Menüpunkte können sich leicht unterschei
 
 ## Anmeldeseite
 
-1. **Turnier anlegen**, bei "Wie kommen die Teams rein?" **Über eine Anmeldeseite** wählen, Spieler pro Team und maximale Teamzahl festlegen.
+1. **Turnier anlegen**, bei "Wie kommen die Teams rein?" **Über eine Anmeldeseite** wählen, Spieler pro Team, maximale Teamzahl und bei Minecraft die PvP-Modi festlegen.
 2. **Verwalten > Anmelde-Link kopieren** und verschicken.
-3. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
+3. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler möglichst nach gemeinsamen Lieblingsmodi zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
 
 ## Update von einer älteren Version
 
-`setup.sql` nochmal komplett im SQL Editor ausführen (vorhandene Turniere bleiben) und danach `app.js` und `style.css` auf GitHub ersetzen.
+`setup.sql` nochmal komplett im SQL Editor ausführen (vorhandene Turniere bleiben) und danach alle Dateien auf GitHub ersetzen. Eine vorhandene Datei `CNAME` (eigene Domain) dabei behalten. Unten auf der Seite steht die Versionsnummer.
 
 ## Vor jedem Turnier
 
@@ -54,4 +54,5 @@ Supabase pausiert Gratis-Projekte nach etwa einer Woche mit wenig Nutzung. Schau
 
 - **"Fast fertig" erscheint:** `config.js` ist noch leer oder die URL stimmt nicht.
 - **"Du bist angemeldet, aber noch kein Admin":** Schritt 1.4 mit derselben E-Mail wiederholen.
+- **"Turnier wird geladen" bleibt stehen:** Auf GitHub liegt noch eine ältere `app.js`. Alle Dateien neu hochladen und ein paar Minuten warten.
 - **Live-Daten nicht erreichbar:** Projekt pausiert, oder URL oder Schlüssel ist falsch.

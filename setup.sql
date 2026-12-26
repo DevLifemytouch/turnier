@@ -105,10 +105,11 @@ begin
 end $$;
 
 -- Anmelden: ohne Konto, die Datenbank prüft Plätze und doppelte Namen
-create or replace function public.turnier_anmelden(p_tid text, p_team text, p_spieler text[], p_solo boolean) returns jsonb
+drop function if exists public.turnier_anmelden(text, text, text[], boolean);
+create or replace function public.turnier_anmelden(p_tid text, p_team text, p_spieler text[], p_solo boolean, p_modi text[] default '{}') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  t jsonb; sz int; mx int; nt int; np int; names text[]; low text[]; tm text; d jsonb;
+  t jsonb; sz int; mx int; nt int; np int; names text[]; low text[]; tm text; d jsonb; md jsonb := '[]';
   solo boolean := coalesce(p_solo, false);
   v_id text := replace(gen_random_uuid()::text, '-', '');
   v_code text := replace(gen_random_uuid()::text, '-', '');
@@ -135,6 +136,11 @@ begin
     if cardinality(names) < 2 then raise exception 'Trag deinen Teampartner ein oder kreuz an, dass du alleine spielst.'; end if;
     if cardinality(names) > sz then raise exception 'Ein Team hat höchstens % Spieler.', sz; end if;
   end if;
+  -- Lieblingsmodi: nur solche, die der Admin freigegeben hat
+  if jsonb_typeof(t->'modes') = 'array' and jsonb_array_length(t->'modes') > 1 then
+    select coalesce(jsonb_agg(x order by o), '[]') into md from jsonb_array_elements_text(t->'modes') with ordinality as m(x, o) where x = any (coalesce(p_modi, '{}'));
+    if jsonb_array_length(md) = 0 then raise exception 'Wähl mindestens einen Lieblingsmodus.'; end if;
+  end if;
   select array_agg(lower(n)) into low from unnest(names) n;
   if (select count(distinct n) from unnest(low) n) < cardinality(low) then raise exception 'Ein Name steht doppelt im Team.'; end if;
   delete from public.turnier_anmeldungen where tid = p_tid and data ? 'gone' and updated_at < now() - interval '1 hour';
@@ -148,7 +154,7 @@ begin
     from public.turnier_anmeldungen where tid = p_tid and data ? 'players';
   if not solo and nt >= mx then raise exception 'Für neue Teams ist kein Platz mehr.'; end if;
   if np + cardinality(names) > mx * sz then raise exception 'Dafür sind nicht mehr genug Plätze frei.'; end if;
-  d := jsonb_build_object('team', tm, 'players', to_jsonb(names), 'solo', solo, 'at', floor(extract(epoch from clock_timestamp()) * 1000));
+  d := jsonb_build_object('team', tm, 'players', to_jsonb(names), 'solo', solo, 'modes', md, 'at', floor(extract(epoch from clock_timestamp()) * 1000));
   insert into public.turnier_anmeldungen (tid, id, data) values (p_tid, v_id, d);
   insert into public.turnier_codes values (p_tid, v_id, v_code);
   return jsonb_build_object('id', v_id, 'code', v_code, 'data', d);
@@ -165,5 +171,10 @@ begin
   end if;
   update public.turnier_anmeldungen set data = '{"gone": true}' where tid = p_tid and id = p_id;
 end $$;
-revoke execute on function public.turnier_anmelden(text, text, text[], boolean), public.turnier_abmelden(text, text, text) from public;
-grant execute on function public.turnier_anmelden(text, text, text[], boolean), public.turnier_abmelden(text, text, text) to anon, authenticated;
+revoke execute on function public.turnier_anmelden(text, text, text[], boolean, text[]), public.turnier_abmelden(text, text, text) from public;
+grant execute on function public.turnier_anmelden(text, text, text[], boolean, text[]), public.turnier_abmelden(text, text, text) to anon, authenticated;
+
+-- Supabase die neuen Tabellen und Funktionen sofort bekannt machen
+notify pgrst, 'reload schema';
+
+select 'Fertig! Tabellen und Anmeldung sind eingerichtet.' as ergebnis;
