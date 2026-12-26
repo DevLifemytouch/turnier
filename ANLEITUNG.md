@@ -1,0 +1,47 @@
+# Turnierleitung einrichten
+
+Dauert etwa 15 Minuten. Die Namen der Menüpunkte können sich leicht unterscheiden.
+
+## 1. Supabase
+
+1. Auf supabase.com ein vorhandenes Projekt öffnen oder ein neues anlegen. Ein vorhandenes geht problemlos: Alle Tabellen und Funktionen der App beginnen mit `turnier_`.
+2. Links **SQL Editor** öffnen, den ganzen Inhalt von `setup.sql` einfügen und **Run** drücken.
+3. **Authentication > Users > Add user > Create new user**: deine E-Mail und ein starkes Passwort eintragen, **Auto Confirm User** anhaken. Hast du im Projekt schon einen Benutzer mit Passwort, kannst du den nehmen.
+4. Wieder im SQL Editor ausführen, mit deiner E-Mail:
+
+   ```sql
+   select public.turnier_make_admin('deine@mail.at');
+   ```
+
+5. Nur wenn keine andere App das Projekt nutzt: In den **Authentication**-Einstellungen neue Registrierungen ausschalten. Fremde Konten hätten aber auch sonst keine Schreibrechte.
+
+## 2. Schlüssel eintragen
+
+1. In den Projekteinstellungen unter **API Keys** den **Publishable key** kopieren (oder den alten "anon"-Schlüssel).
+2. Die **Project URL** kopieren. Sie sieht so aus: `https://abcdefgh.supabase.co`
+3. Beides in `config.js` eintragen und speichern.
+
+**Den geheimen Schlüssel (secret, service_role) nie eintragen oder verschicken.** Der öffentliche Schlüssel darf auf GitHub stehen, denn die Datenbank lässt nur Admins schreiben.
+
+## 3. GitHub Pages
+
+1. Auf GitHub ein neues, **öffentliches** Repository anlegen, zum Beispiel `turnier`.
+2. **Add file > Upload files**: alle Dateien aus diesem Ordner hineinziehen (die Dateien selbst, nicht den Ordner) und **Commit changes** drücken.
+3. **Settings > Pages**: bei Source **Deploy from a branch** wählen, dann **main** und **/ (root)**, speichern.
+4. Nach ein paar Minuten läuft die App unter `https://DEINNAME.github.io/turnier/`.
+
+## 4. Testen
+
+1. Seite öffnen, unten auf **Admin-Login** tippen und anmelden.
+2. **Turnier anlegen > Beispiele einfügen** und anlegen.
+3. Den Link auf einem zweiten Handy öffnen, ohne Anmeldung. Ergebnisse sollten dort nach etwa einer Sekunde erscheinen. Dauert es bis zu 30 Sekunden, läuft der Live-Kanal nicht: `setup.sql` nochmal ausführen.
+
+## Vor jedem Turnier
+
+Supabase pausiert Gratis-Projekte nach etwa einer Woche mit wenig Nutzung. Schau ein paar Tage vorher ins Dashboard und starte das Projekt bei Bedarf wieder.
+
+## Wenn etwas nicht klappt
+
+- **"Fast fertig" erscheint:** `config.js` ist noch leer oder die URL stimmt nicht.
+- **"Du bist angemeldet, aber noch kein Admin":** Schritt 1.4 mit derselben E-Mail wiederholen.
+- **Live-Daten nicht erreichbar:** Projekt pausiert, oder URL oder Schlüssel ist falsch.
