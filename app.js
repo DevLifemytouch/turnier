@@ -275,7 +275,7 @@
   function paint(){
     const t=T();R=t&&Object.keys(S.M).length?calc(t,S.M):null;
     const app=$('#app');let h;document.body.classList.toggle('mc',mc());
-    const note=S.late?'<div class="note">Die Live-Daten sind gerade nicht erreichbar. Der Stand kann veraltet sein.</div>':'';
+    const note=S.late?'<div class="note">Die Live-Daten sind gerade nicht erreichbar. Die Seite versucht es automatisch weiter.'+(S.why?` <span class="sm">(${e(S.why)})</span>`:'')+'</div>':'';
     if(isSu(t)){R=null;suPaint(t,note);return}
     if(app._k){app._k=null;app._h=null}
     if(!t||!R){
@@ -506,7 +506,7 @@
         if(!part)for(const k of[...s.rows.keys()])if(!rows.some(r=>r.id===k)){s.rows.delete(k);ch=true}
         for(const r of rows){const o=s.rows.get(r.id);if(o?.updated_at!==r.updated_at&&take(s,r))ch=true}
         s.ready=true;if(S.late){S.late=false;paint()}if(ch)f(snapOf(s));
-      }catch(x){console.error(x);if(!S.late){S.late=true;paint()}}finally{s.busy=false}
+      }catch(x){console.error(x);S.why=x?.message||'';if(!S.late){S.late=true;paint()}}finally{s.busy=false}
     };
     pull(true);
     // Live-Kanal; solange er nicht steht (oder voll ist), wird regelmäßig nachgeladen
@@ -551,10 +551,12 @@
   async function start(){
     if(!CFG.url||!CFG.key){S.mode='setup';$('#auth').hidden=true;return paint()}
     paint();
-    try{sb=supabase.createClient(CFG.url.trim().replace(/\/(rest\/v1\/?)?$/,''),CFG.key.trim(),{auth:{storageKey:'turnierleitung-auth'}})}catch(x){console.error(x);S.mode='setup';return paint()}
+    try{sb=supabase.createClient(CFG.url.trim().replace(/\/(rest\/v1\/?)?$/,''),CFG.key.trim(),{auth:{storageKey:'turnierleitung-auth'},global:{fetch:(a,o={})=>{const c=new AbortController,t=setTimeout(()=>c.abort(),15000);o.signal?.addEventListener('abort',()=>c.abort());return fetch(a,{...o,signal:c.signal}).finally(()=>clearTimeout(t))}}})}catch(x){console.error(x);S.mode='setup';return paint()}
     db=makeDb();
     sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'||ev==='SIGNED_IN')setTimeout(who)});who().catch(console.error);
+    setTimeout(()=>{if(S.mode==='load'){S.late=true;paint()}},10000);
     db.collection('t').onSnapshot(s=>{S.mode='live';S.ts=s.docs.map(d=>({...clone(d.data()),id:d.id}));pick();sub();paint()});
   }
+  $('#ver')&&($('#ver').textContent='Version 6');
   start();
 }
