@@ -43,9 +43,13 @@ Dauert etwa 15 Minuten. Die Namen der Menüpunkte können sich leicht unterschei
 3. Neue Anmeldungen **bestätigen** oder ablehnen. Wer sich angemeldet hat, sehen nur Admins, alle anderen sehen nur die Zahl der belegten Plätze.
 4. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler möglichst nach gemeinsamen Lieblingsmodi zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
 
+## Preispool
+
+Beim Anlegen **Preispool für die Spieler** ankreuzen, Betrag, Einheit und Verteilung auf Platz 1 bis 4 festlegen. Unter **Verwalten > Preispool** änderbar, bis das erste Spiel startet.
+
 ## Tippspiel
 
-Zuschauer tippen im Reiter **Tippen** und melden sich dafür mit ihrem Discord-Namen an. Richtiger Sieger 2 Punkte, genaues Ergebnis 1 Extrapunkt, Turniersieger 5 Punkte. Den Gewinner findest du unter **Verwalten > Tippspiel > Auswerten**. Dort lässt sich das Tippspiel auch ausschalten.
+Zuschauer tippen im Reiter **Tippen** und melden sich dafür mit ihrem Discord-Namen an. Jeder Tipp wird einzeln und endgültig abgegeben, möglich bis zum Start des jeweiligen Spiels. Richtiger Sieger 2 Punkte, genaues Ergebnis 1 Extrapunkt, Turniersieger 5 Punkte. Den Gewinner findest du unter **Verwalten > Tippspiel > Auswerten**. Dort lässt sich das Tippspiel auch ausschalten.
 
 ## Update von einer älteren Version
 

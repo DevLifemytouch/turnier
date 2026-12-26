@@ -295,7 +295,9 @@ begin
     if p_pick !~ '^([ab][0-9]?|d)$' then raise exception 'Diesen Tipp gibt es nicht.'; end if;
   end if;
   insert into public.turnier_tipps (tid, tipper, match, pick, ta, tb) values (p_tid, p_id, p_match, p_pick, left(coalesce(p_ta, ''), 40), left(coalesce(p_tb, ''), 40))
-    on conflict (tid, tipper, match) do update set pick = excluded.pick, ta = excluded.ta, tb = excluded.tb;
+    on conflict (tid, tipper, match) do nothing;
+  -- Ein abgegebener Tipp ist endgültig
+  if not found then raise exception 'Diesen Tipp hast du schon abgegeben. Er lässt sich nicht mehr ändern.'; end if;
 end $$;
 
 -- Punkte: richtiger Sieger 2, genaues Ergebnis +1, Turniersieger 5
