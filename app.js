@@ -105,7 +105,7 @@ const roundName=(T,m)=>{if(m.k==='g')return`Gruppe ${abc(m.g)}`;if(m.third)retur
   const d=T.rounds-1-m.r;return['Finale','Halbfinale','Viertelfinale','Achtelfinale'][d]||`Runde der ${2**(d+1)}`};
 const $=s=>document.querySelector(s),e=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const KIND={goals:['Tore',3],sets:['Sätze',3],maps:['Maps',3],pts:['Punkte',3],mc:['Runden',3]};
-const S={mode:'load',ts:[],M:{},A:{},id:null,view:'live',admin:false,at:null,sheet:null,late:false};
+const S={mode:'load',ts:[],M:{},A:{},own:{},cnt:null,id:null,view:'live',admin:false,at:null,sheet:null,late:false};
 let db=null,user=null,artifact=null,R=null,unsub=null,subId=null,beamT=null,beamI=0;
 const Q={};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
@@ -133,22 +133,30 @@ function pick(){
   const h=location.hash.slice(1).split('-');
   if(S.ts.some(t=>t.id===h[0]))S.id=h[0];
   else if(!T())S.id=[...S.ts].sort((a,b)=>b.created-a.created)[0]?.id||null;
-  if(['live','plan','gruppen','baum','stats'].includes(h[1]))S.view=h[1];
+  if(['live','plan','gruppen','baum','stats','tipp'].includes(h[1]))S.view=h[1];
 }
 function sub(){
-  const t=T(),key=t?t.id+(isSu(t)?'/a':'/m'):null;
-  if(!db||subId===key)return;unsub?.();unsub=null;subId=key;S.M={};S.A={};S.more=false;
-  if(!key)return;
+  const t=T(),su=isSu(t),adm=su&&S.admin,key=t?t.id+(su?adm?'/a':'/s':'/m'):null;
+  if(!db||subId===key)return;unsub?.();unsub=null;if(subId?.split('/')[0]!==t?.id){S.own={};S.cnt=null;S.more=false}subId=key;S.M={};S.A={};
+  if(!key)return;if(su)loadOwn();
   unsub=db.collection('t/'+key).onSnapshot(s=>{
     if(key!==subId)return;const M={};s.docs.forEach(d=>M[d.id]=clone(d.data()));
-    if(isSu(t)){for(const k in M)M[k].id=k;S.A=M;return paint()}
-    for(const k in Q)if(S.M[k])M[k]=S.M[k];S.M=M;paint();
+    if(su){if(adm){for(const k in M)M[k].id=k;S.A=M}S.cnt=adm?null:M.stand||{teams:0,players:0,ok:0};loadOwn();return paint()}
+    for(const k in Q)if(S.M[k])M[k]=S.M[k];S.M=M;paint();tipSoon();
   });
 }
 /* Anmeldung */
 const isSu=t=>t?.phase==='signup';
 const suList=()=>Object.values(S.A).filter(a=>a.players&&!a.gone).sort((a,b)=>a.at-b.at);
 const mine=()=>{try{return JSON.parse(ls.get('anm-'+S.id))||[]}catch{return[]}};
+/* eigene Anmeldungen: nur dieses Gerät kennt den Code dazu */
+let ownBusy=false;
+async function loadOwn(){
+  const l=mine(),id=S.id;if(!l.length||ownBusy||!isSu(T()))return;ownBusy=true;
+  try{const x=await sb.rpc('turnier_meine',{p_tid:id,p_ids:l.map(x=>x.id),p_codes:l.map(x=>x.code)});if(!x.error&&id===S.id){S.own=Object.fromEntries(x.data.map(d=>[d.id,d.data]));paint()}else if(x.error)console.error(x.error)}catch(x){console.error(x)}
+  ownBusy=false;
+}
+setInterval(()=>{if(!document.hidden)loadOwn()},window.CONFIG?.poll||30000);
 const setMine=l=>ls.set('anm-'+S.id,JSON.stringify(l));
 /* Einzelspieler zulosen: angefangene Teams auffüllen, dann neue bilden.
    Zufälliger Start, danach wird getauscht, solange dadurch mehr Mitspieler gemeinsame Lieblingsmodi haben. */
@@ -176,7 +184,7 @@ const both=(ps,L)=>{const l=ps.map(p=>L.get(p.toLowerCase())).filter(x=>x?.lengt
 const likesOf=en=>en.flatMap(a=>(a.modes?.length?a.players.map(p=>[p,a.modes]):[]));
 const tags=l=>l?.length?`<div class="tags">${l.map(x=>`<span>${e(x)}</span>`).join('')}</div>`:'';
 function suPaint(t,note){
-  const app=$('#app'),z=t.signup.size,mx=t.signup.max,L=suList(),adm=S.admin,nt=L.filter(a=>!a.solo).length,np=L.reduce((s,a)=>s+a.players.length,0),free=mx*z-np;
+  const app=$('#app'),z=t.signup.size,mx=t.signup.max,L=suList(),adm=S.admin,cn=!adm&&S.cnt,nt=cn?cn.teams:L.filter(a=>!a.solo).length,np=cn?cn.players:L.reduce((s,a)=>s+a.players.length,0),free=mx*z-np;
   const ml=t.modes?.length>1?t.modes:[];const key=[t.id,t.name,ml.join(),t.kit,t.server,t.start,z,mx,t.signup.open,adm,S.ts.map(x=>x.id+x.name).join()].join('|');
   if(app._k!==key){
     const keep={};app.querySelectorAll('#su input').forEach(i=>keep[i.id]=i.type==='checkbox'?i.checked:i.value);
@@ -184,56 +192,62 @@ function suPaint(t,note){
     const ph=t.kindId==='mc'?'Dein Minecraft-Name':'Dein Name';
     app.innerHTML=`<header class="floor band">${t.kindId==='mc'?BLOCK:FLOOR}<div class="in"><div class="top"><div><h1>${e(t.name)}</h1><p>${day(t.start)}, ${hhmm(t.start)} Uhr${z>1?` · ${z} Spieler pro Team`:''}</p>${info(t)}</div><div class="row">${S.ts.length>1?`<select id="tsel" data-c="tsel" aria-label="Turnier wählen">${S.ts.map(x=>`<option value="${e(x.id)}" ${x.id===t.id?'selected':''}>${e(x.name)}</option>`).join('')}</select>`:''}${adm?'<button data-a="manage">Verwalten</button><button data-a="launch">Turnier starten</button>':''}</div></div>${duel('#cf4a3a','#3d86cf')}<div class="sucount"><span class="num" id="sun"></span><span id="sul"></span><div class="bar"><i id="subar"></i></div></div></div></header>
     <main class="band"><div class="in"><div id="sunote"></div><div class="two"><section><h2 id="suh">Anmelden</h2><div id="sumine"></div><div id="suinfo"></div>
-    <form id="su" hidden><div class="f"><label for="su0">${ph}</label><input id="su0" maxlength="40" autocomplete="nickname" autocapitalize="off" spellcheck="false" required></div>
+    <form id="su" hidden><div class="f"><label for="su0">${ph}</label><input id="su0" maxlength="40" autocomplete="nickname" autocapitalize="off" spellcheck="false" required></div><div class="f"><label for="dc0">Dein Discord-Name</label><input id="dc0" maxlength="40" placeholder="z. B. marinus_07" autocomplete="off" autocapitalize="off" spellcheck="false" required><span class="mut sm">Dein Benutzername, nicht der Anzeigename.</span></div>
     ${z>1?`<label class="solo"><input type="checkbox" id="suSolo"><span>Ich spiele alleine und möchte ${z===2?'einen zufälligen Teampartner':'zufällige Teampartner'}</span></label>
-    <div id="suTeam"><div class="f"><label for="suN">Wie soll euer Team heißen?</label><input id="suN" maxlength="40" autocomplete="off"></div>${Array.from({length:z-1},(_,i)=>`<div class="f"><label for="su${i+1}">${z===2?'Name deines Teampartners':`Teampartner ${i+1}${i?' (optional)':''}`}</label><input id="su${i+1}" class="mate" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}${z>2?'<p class="mut sm">Bleiben Plätze im Team frei, losen wir euch Spieler zu, die alleine kommen.</p>':''}</div>`:''}
+    <div id="suTeam"><div class="f"><label for="suN">Wie soll euer Team heißen?</label><input id="suN" maxlength="40" autocomplete="off"></div>${Array.from({length:z-1},(_,i)=>`<div class="f"><label for="su${i+1}">${z===2?'Name deines Teampartners':`Teampartner ${i+1}${i?' (optional)':''}`}</label><input id="su${i+1}" class="mate" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="f"><label for="dc${i+1}">${z===2?'Discord-Name deines Teampartners':`Discord-Name von Teampartner ${i+1}`}</label><input id="dc${i+1}" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}${z>2?'<p class="mut sm">Bleiben Plätze im Team frei, losen wir euch Spieler zu, die alleine kommen.</p>':''}</div>`:''}
     ${ml.length?`<fieldset class="pick"><legend>${z>1?'Lieblingsmodi':'Deine Lieblingsmodi'}</legend><p class="mut sm">Wähl alles, was ${z>1?'du oder ihr gerne spielt':'du gerne spielst'}. Bei der Auslosung achten wir so gut es geht darauf.</p><div>${ml.map((x,i)=>`<label><input type="checkbox" id="suM${i}" value="${e(x)}"><span>${e(x)}</span></label>`).join('')}</div></fieldset>`:''}
-    <div class="note" id="suerr" role="alert" hidden></div><button class="pri" id="sugo" style="width:100%">Anmelden</button><p class="mut sm" style="margin-top:10px">Du brauchst kein Konto. Alle, die den Link haben, können die eingetragenen Namen sehen.</p></form></section>
-    <section><h2>Schon dabei</h2><div id="sulist"></div></section></div></div></main>`;
+    <div class="note" id="suerr" role="alert" hidden></div><button class="pri" id="sugo" style="width:100%">Anmelden</button><p class="mut sm" style="margin-top:10px">Du brauchst kein Konto. Deine Angaben sieht vorerst nur die Turnierleitung. Nach dem Turnierstart stehen Teams und Spielernamen im Spielplan, Discord-Namen nie.</p></form></section>
+    <section><h2>${adm?'Anmeldungen':'Infos'}</h2><div id="sulist"></div></section></div></div></main>`;
     for(const k in keep){const i=$('#'+k);if(i)i.type==='checkbox'?i.checked=keep[k]:i.value=keep[k]}
     suSolo();
   }
   const set=(id,h)=>{const x=$(id);if(x._h!==h){x.innerHTML=h;x._h=h}};
   set('#sunote',note);
-  set('#sun',`${np}<small> / ${mx*z}</small>`);set('#sul',z>1?`Spieler angemeldet · Platz für ${mx} Teams`:'Spieler angemeldet');$('#subar').style.width=Math.min(100,np/(mx*z)*100)+'%';
-  const ow=mine();if(ow.some(x=>!x.p&&S.A[x.id]?.players))setMine(ow.map(x=>({...x,p:x.p||S.A[x.id]?.players})));
-  const m=ow.map(x=>({...x,a:S.A[x.id]})).filter(x=>x.a&&!x.a.gone&&x.a.players),show=t.signup.open&&free>0&&(!m.length||S.more);
-  set('#sumine',m.map(x=>`<div class="tc"><strong>${x.a.solo?`${e(x.a.players[0])} ist dabei`:z>1?`${e(x.a.team)} ist dabei`:`${e(x.a.team)} ist dabei`}</strong><p style="margin:4px 0 8px">${x.a.solo?'Teampartner werden beim Turnierstart ausgelost. Dann siehst du hier dein Team und dein nächstes Match.':z>1?e(x.a.players.join(', ')):'Nach dem Turnierstart findest du hier dein nächstes Match.'}</p>${t.signup.open?`<button class="red" data-a="suout" data-id="${e(x.id)}">${S.sure==='out'+x.id?'Wirklich abmelden?':'Wieder abmelden'}</button>`:''}</div>`).join('')+(m.length&&t.signup.open&&free>0&&!S.more?'<button data-a="sumore">Noch jemanden anmelden</button>':''));
+  set('#sun',`${np}<small> / ${mx*z}</small>`);set('#sul',`Plätze belegt${z>1?` · ${mx} Teams möglich`:''}`);$('#subar').style.width=Math.min(100,np/(mx*z)*100)+'%';
+  const ow=mine();if(ow.some(x=>!x.p&&S.own[x.id]?.players))setMine(ow.map(x=>({...x,p:x.p||S.own[x.id]?.players})));
+  const m=ow.map(x=>({...x,a:S.own[x.id]})).filter(x=>x.a),live=m.filter(x=>x.a.players),show=t.signup.open&&free>0&&(!live.length||S.more);
+  set('#sumine',m.map(x=>{const a=x.a;if(!a.players)return`<div class="tc"><strong>${e((x.p||[]).join(', ')||'Deine Anmeldung')}</strong><p style="margin:4px 0 8px">Diese Anmeldung wurde von der Turnierleitung nicht angenommen.</p><button data-a="suhide" data-id="${e(x.id)}">Ausblenden</button></div>`;
+    return`<div class="tc"><div class="sth"><strong>${e(a.solo?a.players[0]:a.team)}</strong><span class="st ${a.ok?'ok':''}">${a.ok?'Bestätigt':'Wartet auf Bestätigung'}</span></div><p style="margin:4px 0 8px">${!a.solo&&z>1?e(a.players.join(', '))+'. ':''}${a.ok?a.solo?'Du bist dabei. Dein Teampartner wird beim Turnierstart ausgelost.':'Ihr seid dabei. Nach dem Turnierstart siehst du hier dein nächstes Match.'.replace('Ihr seid',z>1?'Ihr seid':'Du bist'):'Dein Platz ist reserviert. Die Turnierleitung muss dich noch bestätigen, den Stand siehst du hier.'}</p>${t.signup.open?`<button class="red" data-a="suout" data-id="${e(x.id)}">${S.sure==='out'+x.id?'Wirklich abmelden?':'Wieder abmelden'}</button>`:''}</div>`}).join('')+(live.length&&t.signup.open&&free>0&&!S.more?'<button data-a="sumore">Noch jemanden anmelden</button>':''));
   set('#suinfo',!t.signup.open?'<div class="note">Die Anmeldung ist geschlossen. Sobald das Turnier startet, siehst du hier den Spielplan.</div>':free<=0?'<div class="note">Alle Plätze sind vergeben.</div>':show&&z>1&&nt>=mx?'<div class="note">Für neue Teams ist kein Platz mehr. Alleine kannst du noch mitmachen.</div>':'');
   $('#su').hidden=!show;
-  const del=a=>adm?`<button class="mini" data-a="sudel" data-id="${e(a.id)}">${S.sure==='del'+a.id?'Wirklich?':'Entfernen'}</button>`:'';
-  const so=L.filter(a=>a.solo),te=L.filter(a=>!a.solo);
-  set('#sulist',!L.length?'<p class="mut">Noch niemand. Sei der Erste!</p>':`<div class="list">${te.map(a=>`<div class="su">${emb(a.team)}<div><strong>${e(a.team)}</strong>${z>1?`<div class="mut">${e(a.players.join(', '))}${a.players.length<z?` · ${z-a.players.length} ${z-a.players.length===1?'Platz':'Plätze'} frei`:''}</div>`:''}${tags(a.modes)}</div>${del(a)}</div>`).join('')}</div>${so.length?`<h3 style="margin:22px 0 8px">Suchen noch ein Team</h3><div class="list">${so.map(a=>`<div class="su"><div>${e(a.players[0])}${tags(a.modes)}</div>${del(a)}</div>`).join('')}</div>`:''}`);
+  if(!adm)return set('#sulist',`<dl class="inf2"><dt>Beginn</dt><dd>${day(t.start)}, ${hhmm(t.start)} Uhr</dd>${z>1?`<dt>Teamgröße</dt><dd>${z} Spieler</dd>`:''}${t.modes?.length?`<dt>PvP-Modi</dt><dd>${e(t.modes.join(', '))}</dd>`:''}<dt>Belegt</dt><dd>${np} von ${mx*z} Plätzen</dd></dl><p class="mut">Nach der Anmeldung ist dein Platz reserviert. Fest dabei bist du, sobald die Turnierleitung dich bestätigt hat.</p>`);
+  const acts=a=>`<div class="row acts">${a.ok?'':`<button class="mini pri" data-a="suok" data-id="${e(a.id)}">Bestätigen</button>`}<button class="mini" data-a="sudel" data-id="${e(a.id)}">${S.sure==='del'+a.id?'Wirklich?':a.ok?'Entfernen':'Ablehnen'}</button></div>`;
+  const row=a=>`<div class="su">${a.solo?'':emb(a.team)}<div><strong>${e(a.solo?a.players[0]:a.team)}</strong><div class="mut sm">${a.solo?'Spielt alleine, sucht ein Team':z>1?`${e(a.players.join(', '))}${a.players.length<z?` · ${z-a.players.length} ${z-a.players.length===1?'Platz':'Plätze'} frei`:''}`:''}</div>${a.dc?`<div class="mut sm">Discord: ${e(a.dc.join(', '))}</div>`:''}${tags(a.modes)}</div>${acts(a)}</div>`;
+  const wait=L.filter(a=>!a.ok),okd=L.filter(a=>a.ok);
+  set('#sulist',!L.length?'<p class="mut">Noch keine Anmeldungen.</p>':`${wait.length?`<div class="sth" style="margin-bottom:8px"><h3>Zu bestätigen (${wait.length})</h3>${wait.length>1?`<button class="mini" data-a="suall">${S.sure==='all'?'Wirklich alle?':'Alle bestätigen'}</button>`:''}</div><div class="list">${wait.map(row).join('')}</div>`:''}<h3 style="margin:${wait.length?26:0}px 0 8px">Bestätigt (${okd.length})</h3>${okd.length?`<div class="list">${okd.map(row).join('')}</div>`:'<p class="mut">Noch niemand bestätigt.</p>'}<p class="mut sm" style="margin-top:12px">Diese Liste sehen nur Admins.</p>`);
 }
-const suSolo=()=>{const c=$('#suSolo');if(!c)return;$('#suTeam').hidden=c.checked;$('#suN').required=!c.checked;$('#su1').required=!c.checked};
+const suSolo=()=>{const c=$('#suSolo');if(!c)return;$('#suTeam').hidden=c.checked;$('#suN').required=!c.checked;$('#su1').required=$('#dc1').required=!c.checked};
 const rpcErr=x=>{console.error(x);return x.code==='P0001'?x.message:['PGRST202','42883','42P01','PGRST205'].includes(x.code)?'Die Datenbank kennt die Anmeldung noch nicht. Turnierleitung: Bitte die neue setup.sql in Supabase ausführen. (Fehler '+x.code+')':x.code?`Das hat nicht geklappt. Fehler ${x.code}: ${x.message}`:'Keine Verbindung zur Datenbank. Versuch es nochmal.'};
 async function suSend(){
   const t=T(),z=t.signup.size,solo=z>1&&$('#suSolo').checked,go=$('#sugo'),er=$('#suerr'),say=x=>{er.textContent=x;er.hidden=!x};
-  const v=id=>$(id).value.trim().replace(/\s+/g,' '),ps=[v('#su0')];if(z>1&&!solo)document.querySelectorAll('#su .mate').forEach(i=>i.value.trim()&&ps.push(i.value.trim()));
+  const v=id=>$(id).value.trim().replace(/\s+/g,' '),ps=[v('#su0')],dc=[dcNorm(v('#dc0'))];let lone=false;if(z>1&&!solo)document.querySelectorAll('#su .mate').forEach(i=>{const d=dcNorm(v('#dc'+i.id.slice(2)));if(i.value.trim()){ps.push(i.value.trim());dc.push(d)}else if(d)lone=true});
   say('');if(!ps[0])return say('Trag deinen Namen ein.');
   if(z>1&&!solo){if(!v('#suN'))return say('Gebt eurem Team einen Namen.');if(ps.length<2)return say('Trag deinen Teampartner ein oder kreuz an, dass du alleine spielst.')}
+  if(lone)return say('Zu einem Discord-Namen fehlt der Spielername.');
+  const bi=dc.findIndex(d=>!dcOk(d));if(bi>=0)return say(dc[bi]?`${ps[bi]}: ${DCHELP}`:`Trag den Discord-Namen von ${ps[bi]} ein.`);if(new Set(dc).size<dc.length)return say('Jeder Spieler braucht seinen eigenen Discord-Namen.');
   const md=[...document.querySelectorAll('#su .pick input:checked')].map(i=>i.value);if($('#su .pick')&&!md.length)return say('Wähl mindestens einen Lieblingsmodus.');
   go.disabled=true;go.textContent='Melde an …';
   try{
-    const r=await sb.rpc('turnier_anmelden',{p_tid:t.id,p_team:z>1&&!solo?v('#suN'):'',p_spieler:ps,p_solo:solo,...(md.length?{p_modi:md}:{})});
+    const r=await sb.rpc('turnier_anmelden',{p_tid:t.id,p_team:z>1&&!solo?v('#suN'):'',p_spieler:ps,p_discord:dc,p_solo:solo,...(md.length?{p_modi:md}:{})});
     if(r.error)say(rpcErr(r.error));
-    else{const d=r.data;setMine([...mine(),{id:d.id,code:d.code,p:d.data.players}]);S.more=false;S.A[d.id]={...d.data,id:d.id};$('#su').reset();suSolo();paint();toast('Du bist angemeldet.');$('#suh').scrollIntoView({block:'center'})}
+    else{const d=r.data;setMine([...mine(),{id:d.id,code:d.code,p:d.data.players}]);S.more=false;S.own[d.id]=d.data;$('#su').reset();suSolo();paint();toast('Angemeldet. Jetzt muss die Turnierleitung bestätigen.');$('#suh').scrollIntoView({block:'center'})}
   }catch(x){console.error(x);say('Anmelden hat nicht geklappt. Prüf die Verbindung.')}
   go.disabled=false;go.textContent='Anmelden';
 }
 function suManage(){
   const t=T();S.sheet=null;
   openD('Verwalten',`<h3>Anmeldung</h3><p>${t.signup.open?'Offen. Schick den Link an alle, die mitspielen sollen.':'Geschlossen.'}</p><div class="row"><button class="pri" data-a="link">Anmelde-Link kopieren</button><button data-a="suopen">${t.signup.open?'Anmeldung schließen':'Anmeldung wieder öffnen'}</button></div><hr>
-  <h3>Turnier starten</h3><p>Schließt die Anmeldung und lost Einzelspieler zu. Du kannst alles noch prüfen und ändern, bevor der Spielplan entsteht.</p><button data-a="launch">Teams auslosen und prüfen</button><hr>
+  <h3>Turnier starten</h3><p>Schließt die Anmeldung und lost bestätigte Einzelspieler zu. Du kannst alles noch prüfen und ändern, bevor der Spielplan entsteht.</p><button data-a="launch">Teams auslosen und prüfen</button><hr>
   <div class="row"><button data-a="new">Neues Turnier</button><button class="red" data-a="del">Turnier löschen</button></div>`);
 }
+const okay=ids=>pool(ids,async id=>{const{id:_,...d}=S.A[id];await put(()=>db.doc(`t/${S.id}/a/${id}`).set({...d,ok:true}))});
 const suSave=async(t,ch)=>{const{id,...b}=clone(t);Object.assign(b,ch);await put(()=>db.doc('t/'+id).set(b))};
 async function launch(){
   const t=T();S.sheet=null;
   try{
     if(t.signup.open)await suSave(t,{signup:{...t.signup,open:false}});
-    const L=(await db.entries(t.id)).filter(a=>a.players&&!a.gone).sort((a,b)=>a.at-b.at);
-    const cur=T();form(cur,L);toast('Die Anmeldung ist jetzt geschlossen.');
+    const all=(await db.entries(t.id)).filter(a=>a.players&&!a.gone).sort((a,b)=>a.at-b.at),L=all.filter(a=>a.ok);
+    const cur=T();form(cur,L);const w=all.length-L.length;if(w)$('#f').insertAdjacentHTML('afterbegin',`<div class="note">${w===1?'Eine Anmeldung ist':w+' Anmeldungen sind'} noch nicht bestätigt und ${w===1?'spielt':'spielen'} nicht mit. Zum Bestätigen schließ dieses Fenster.</div>`);toast('Die Anmeldung ist jetzt geschlossen.');
   }catch(x){fail(x)}
 }
 /* Bausteine */
@@ -355,7 +369,74 @@ function alertMe(){
   if(ls.get('ping')!=='1')return;beep();const x=s.k==='live'?'Euer Match läuft jetzt.':'Ihr seid als Nächstes dran!';toast(x);
   try{if(document.hidden&&window.Notification?.permission==='granted')new Notification(x,{body:`Gegen ${R.label(s.m[R.res(s.m.a)===s.id?'b':'a'])}, ${T().courts[s.m.court]}`})}catch{}
 }
+/* Tippspiel */
+const dcNorm=x=>x.trim().replace(/^@+/,'').toLowerCase(),dcOk=x=>/^[a-z0-9._]{2,32}$/.test(x)&&!x.includes('..');
+const DCHELP='Das ist kein gültiger Discord-Name. Gemeint ist dein Benutzername aus Kleinbuchstaben, Zahlen, Punkt und Unterstrich, nicht der Anzeigename.';
+const tipMe=()=>{try{return JSON.parse(ls.get('tip-'+S.id))}catch{return null}};
+const exact=t=>t.kindId==='mc'||t.kind==='sets';
+let tipBusy=false,tipT;
+async function loadTip(){
+  const t=T(),id=S.id,k=tipMe();if(!t?.tipp||!R||tipBusy)return;tipBusy=true;
+  try{const r=await sb.rpc('turnier_tipp_stand',{p_tid:id,p_id:k?.id||'',p_code:k?.code||''});if(r.error)console.error(r.error);else if(id===S.id){S.tip={...r.data,tid:id};paint()}}catch(x){console.error(x)}
+  tipBusy=false;
+}
+const tipSoon=()=>{if(S.view!=='tipp')return;clearTimeout(tipT);tipT=setTimeout(loadTip,700)};
+setInterval(()=>{if(!document.hidden&&S.view==='tipp')loadTip()},window.CONFIG?.poll||30000);
+const canTip=m=>m.st==='open'&&!m.tl&&ready(m);
+function tipPts(m,p){
+  if(m.st!=='done'||!p)return null;const t=T();if(m.ta&&p.ta&&(m.ta!==p.ta||m.tb!==p.tb))return 0;
+  const s=score(t,m),w=winSide(t,m)||'d';if(p.p[0]!==w)return 0;return 2+(exact(t)&&p.p[1]===String(Math.min(...s))?1:0);
+}
+function tipCard(m,tips){
+  const t=T(),p=tips[m.id]?.p,need=Math.ceil(t.bestOf/2);
+  const col=k=>{const o=exact(t)?Array.from({length:need},(_,i)=>[k+i,`${need}:${i}`]):[[k,'Gewinnt']];
+    return`<div><div class="n">${emS(m,k)}<strong>${e(R.label(m[k]))}</strong></div><div class="tb">${o.map(([v,l])=>`<button data-a="tip" data-id="${e(m.id)}" data-p="${v}" aria-pressed="${p===v}" aria-label="${e(R.label(m[k]))} ${l}">${l}</button>`).join('')}</div></div>`};
+  return`<div class="tip"><div class="mut sm">${hhmm(m.at)} · ${meta(m)}</div><div class="tg">${col('a')}${col('b')}</div>${m.k==='g'&&!exact(t)?`<button class="td" data-a="tip" data-id="${e(m.id)}" data-p="d" aria-pressed="${p==='d'}">Unentschieden</button>`:''}</div>`;
+}
+const tipTxt=(m,p)=>{const t=T(),need=Math.ceil(t.bestOf/2);return p.p==='d'?'Unentschieden':e(R.label(m[p.p[0]]))+(p.p[1]?` ${need}:${p.p[1]}`:'')};
+function tippView(){
+  const t=T(),x=S.tip?.tid===S.id?S.tip:null,me=x?.me,started=R.list.some(m=>m.st!=='open'||m.tl),ex=exact(t);
+  const rules=`<p class="mut sm">Richtiger Sieger 2 Punkte${ex?', dazu das genaue Ergebnis 1 Extrapunkt':''}. Richtiger Turniersieger 5 Punkte. Tippen kannst du, bis das Spiel startet.</p>`;
+  let l;
+  if(!x)l='<p class="mut">Tippspiel wird geladen.</p>';
+  else if(!me)l=R.champ?'<p class="mut">Das Turnier ist vorbei, tippen geht nicht mehr.</p>':`<form id="tf"><div class="f"><label for="td">Dein Discord-Name</label><input id="td" maxlength="40" value="${e(S.tn||'')}" placeholder="z. B. marinus_07" autocapitalize="off" autocomplete="off" spellcheck="false" required><span class="mut sm">Dein Benutzername, nicht der Anzeigename. Gewinnst du, melden wir uns dort.</span></div><div class="note" id="terr" role="alert" hidden></div><button class="pri" id="tgo" style="width:100%">Mitmachen</button><p class="mut sm" style="margin-top:10px">Deinen vollständigen Discord-Namen sieht nur die Turnierleitung. In der Rangliste steht er gekürzt.</p></form>`;
+  else{
+    const tips=me.tips||{},op=R.list.filter(canTip),dn=R.list.filter(m=>tips[m.id]&&!canTip(m)).reverse(),c=tips._sieger;
+    l=`<p>Angemeldet als <strong>${e(me.discord)}</strong></p><div class="f"><label for="tsg">Wer gewinnt das Turnier?</label>${started?`<div class="tip">${c&&R.tm[c.p]?`<span class="n">${emb(R.tm[c.p].name)}${e(R.tm[c.p].name)}</span>`:'<span class="mut">Kein Tipp abgegeben.</span>'}</div>`:`<select id="tsg" data-c="tsg"><option value="">Bitte wählen</option>${t.teams.map(q=>`<option value="${e(q.id)}" ${c?.p===q.id?'selected':''}>${e(q.name)}</option>`).join('')}</select><span class="mut sm">Änderbar, bis das erste Spiel startet.</span>`}</div>
+    <h3 style="margin:22px 0 10px">Offene Spiele</h3>${op.length?op.map(m=>tipCard(m,tips)).join(''):`<p class="mut">${R.champ?'Das Turnier ist vorbei.':'Gerade kann man nichts tippen. Neue Spiele erscheinen, sobald die Teams feststehen.'}</p>`}
+    ${dn.length?`<h3 style="margin:26px 0 10px">Deine bisherigen Tipps</h3><div class="list">${dn.map(m=>{const q=tipPts(m,tips[m.id]);return`<div class="su"><div><div>${e(R.label(m.a))} gegen ${e(R.label(m.b))}${m.st==='open'?'':', '+res(m)}</div><div class="mut sm">Dein Tipp: ${tipTxt(m,tips[m.id])}</div></div><span class="st ${q?'ok':q===0?'no':''}">${q==null?'Läuft':q===0?'0 Punkte':'+'+q}</span></div>`}).join('')}</div>`:''}`;
+  }
+  const rk=x?.rang||[];
+  return`<div class="two"><section><h2>Tippspiel</h2>${l}<div style="margin-top:16px">${rules}</div></section><section><h2>Rangliste</h2>${rk.length?`<table><thead><tr><th></th><th>Name</th><th>Richtig</th><th>Punkte</th></tr></thead><tbody>${rk.map(r=>`<tr class="${r.ich?'q':''}"><td>${r.platz}</td><td>${e(r.name)}${r.ich?' (du)':''}</td><td>${r.richtig}</td><td>${r.punkte}</td></tr>`).join('')}</tbody></table><p class="mut sm" style="margin-top:10px">${x.n===1?'Eine Person tippt':x.n+' Personen tippen'} mit. Bei gleichen Punkten zählen die richtigen Tipps.</p>`:'<p class="mut">Noch tippt niemand mit.</p>'}</section></div>`;
+}
+async function tipJoin(){
+  const d=dcNorm($('#td').value),er=$('#terr'),go=$('#tgo'),say=x=>{const q=$('#terr');if(q){q.textContent=x;q.hidden=!x}};if(!dcOk(d))return say(DCHELP);
+  go.disabled=true;
+  try{const r=await sb.rpc('turnier_tipp_los',{p_tid:S.id,p_discord:d});if(r.error)say(rpcErr(r.error));else{ls.set('tip-'+S.id,JSON.stringify(r.data));S.tn='';tipBusy=false;await loadTip();toast('Du bist dabei. Viel Glück!')}}catch(x){console.error(x);say('Keine Verbindung zur Datenbank. Versuch es nochmal.')}
+  if($('#tgo'))$('#tgo').disabled=false;
+}
+async function tipSet(id,p){
+  const k=tipMe(),me=S.tip?.me;if(!k||!me)return;const old=me.tips[id],m=S.M[id],ta=m?R.res(m.a):'',tb=m?R.res(m.b):'';
+  me.tips={...me.tips,[id]:{p,ta,tb}};paint();
+  let r;try{r=await sb.rpc('turnier_tippen',{p_tid:S.id,p_id:k.id,p_code:k.code,p_match:id,p_pick:p,p_ta:ta,p_tb:tb})}catch(x){r={error:{message:String(x)}}}
+  if(r.error){me.tips={...me.tips};if(old)me.tips[id]=old;else delete me.tips[id];paint();toast(rpcErr(r.error))}
+}
+async function tipAdmin(){
+  S.sheet=null;openD('Tippspiel auswerten','<p class="mut">Wird geladen.</p>');
+  try{
+    const l=chk(await sb.rpc('turnier_tipp_admin',{p_tid:S.id})),top=l.filter(x=>x.platz===1&&x.punkte>0);S.tl=l;
+    openD('Tippspiel auswerten',`${R.champ?'':'<div class="note">Das Turnier läuft noch, die Punkte können sich ändern.</div>'}${top.length?`<h3>${top.length===1?'Auf Platz 1':`${top.length} Personen teilen sich Platz 1`}</h3><p style="font-size:20px;font-weight:600;overflow-wrap:anywhere" id="twin">${top.map(x=>e(x.discord)).join(', ')}</p>${top.length>1?'<button class="pri" data-a="tdraw">Unter ihnen einen Gewinner auslosen</button>':''}<hr>`:''}
+    ${l.length?`<div class="list">${l.map(x=>`<div class="su"><div><strong>${x.platz}. ${e(x.discord)}</strong><div class="mut sm">${x.punkte} Punkte, ${x.richtig} richtig, ${x.tipps} Tipps</div></div><button class="mini" data-a="tkick" data-id="${e(x.id)}">${S.sure==='tk'+x.id?'Wirklich?':'Entfernen'}</button></div>`).join('')}</div>`:'<p class="mut">Noch tippt niemand mit.</p>'}<p class="mut sm" style="margin-top:12px">Diese Liste sehen nur Admins. Ob ein Discord-Name wirklich der Person gehört, prüfst du am besten mit einer Nachricht dort.</p>`);
+  }catch(x){fail(x);D.close()}
+}
+async function dcList(){
+  S.sheet=null;openD('Discord-Namen','<p class="mut">Wird geladen.</p>');
+  try{const l=(await db.entries(S.id)).filter(a=>a.players&&a.dc&&a.ok),of=n=>T().teams.find(t=>(t.players||[]).some(p=>p.toLowerCase()===n.toLowerCase()))?.name||'';
+    const rows=l.flatMap(a=>a.players.map((p,i)=>[p,a.dc[i],of(p)])).sort((a,b)=>a[2].localeCompare(b[2]));
+    openD('Discord-Namen',rows.length?`<div class="list">${rows.map(([p,d,t])=>`<div class="su"><div><strong>${e(p)}</strong><div class="mut sm">${e(t)}</div></div><span style="overflow-wrap:anywhere">${e(d)}</span></div>`).join('')}</div><p class="mut sm" style="margin-top:12px">Diese Liste sehen nur Admins.</p>`:'<p class="mut">Zu diesem Turnier gibt es keine Anmeldungen mit Discord-Namen.</p>')}catch(x){fail(x);D.close()}
+}
 const V={
+  tipp:tippView,
   live(){const L=R.list,lv=L.filter(m=>m.st==='live'),hm=R.champ?null:L.find(m=>m.st==='live')||L.find(m=>m.st==='open'),nx=L.filter(m=>m.st==='open'&&m!==hm).slice(0,6),dn=L.filter(m=>m.st==='done').sort((a,b)=>(b.ended||0)-(a.ended||0)).slice(0,6);
     return`${lv.length>1?`<h2>Läuft gerade</h2>${list(lv)}`:''}<div class="two"><section><h2>Als Nächstes</h2>${list(nx,hm&&!R.champ?'Danach kommt kein weiteres Spiel.':'Alle Spiele sind durch.')}</section><section>${dn.length?`<h2>Letzte Ergebnisse</h2>${list(dn,'')}`:`<h2>Teams</h2><div class="list tl">${T().teams.map(t=>`<div class="su">${emb(t.name)}<div><strong>${e(t.name)}</strong>${t.players?.length?`<div class="mut sm">${e(t.players.join(', '))}</div>`:''}</div></div>`).join('')}</div>`}</section></div>`},
   plan(){const f=ls.get('team-'+S.id)||'';const L=R.list.filter(m=>!f||R.res(m.a)===f||R.res(m.b)===f);let d='';let h='',open=false;
@@ -387,8 +468,8 @@ function paint(){
     const msg=S.mode==='load'||(t&&!R)?['Turnier wird geladen','Einen Moment.']:S.mode==='setup'?['Fast fertig','Trag in der Datei config.js die Projekt-URL und den öffentlichen Schlüssel aus Supabase ein.']:S.admin?['Noch kein Turnier','Leg Teams, Modus und Plätze fest. Spielplan und Turnierbaum entstehen automatisch.']:['Noch kein Turnier','Sobald die Turnierleitung eins anlegt, erscheint es hier.'];
     h=`<header class="floor band">${FLOOR}<div class="in empty" style="padding-block:clamp(60px,14vw,150px)"><h1>${msg[0]}</h1><p style="margin:12px 0 22px">${msg[1]}</p>${S.mode==='live'&&S.admin&&!t?'<button data-a="new">Turnier anlegen</button>':''}</div></header><main class="band"><div class="in">${note}</div></main>`;
   }else{
-    const dn=R.list.filter(m=>m.st==='done').length,tabs=[['live','Live'],['plan','Plan'],...(t.groups?[['gruppen','Gruppen']]:[]),['baum','Baum'],['stats','Statistik']];
-    if(S.view==='gruppen'&&!t.groups)S.view='live';
+    const dn=R.list.filter(m=>m.st==='done').length,tabs=[['live','Live'],['plan','Plan'],...(t.groups?[['gruppen','Gruppen']]:[]),['baum','Baum'],['stats','Statistik'],...(t.tipp?[['tipp','Tippen']]:[])];
+    if(S.view==='gruppen'&&!t.groups||S.view==='tipp'&&!t.tipp)S.view='live';if(S.view==='tipp'&&S.tip?.tid!==t.id&&!tipBusy)setTimeout(loadTip);
     h=`<header class="floor band">${mc()?BLOCK:FLOOR}<div class="in"><div class="top"><div><h1>${e(t.name)}</h1><p>${dn} von ${R.list.length} Spielen gespielt</p>${info(t)}</div><div class="row">${S.ts.length>1?`<select id="tsel" data-c="tsel" aria-label="Turnier wählen">${S.ts.map(x=>`<option value="${e(x.id)}" ${x.id===t.id?'selected':''}>${e(x.name)}</option>`).join('')}</select>`:''}<button data-a="beam">Beamer</button>${S.admin&&S.mode==='live'?'<button data-a="manage">Verwalten</button>':''}</div></div>${S.view==='live'?hero():''}</div></header>
     <nav class="band"><div class="in">${tabs.map(([k,l])=>`<button data-a="tab" data-v="${k}" ${S.view===k?'aria-current="page"':''}>${l}</button>`).join('')}</div></nav><main class="band"><div class="in">${note}${['live','plan'].includes(S.view)?myCard():''}${V[S.view]()}</div></main>`;
   }
@@ -426,7 +507,7 @@ function sheet(){
   h+=`<hr><div class="g2"><div class="f"><label for="mat">Beginn</label><input id="mat" type="datetime-local" value="${e(m.at)}" data-c="at"></div><div class="f"><label for="mco">${mc()?"Arena":"Platz"}</label><select id="mco" data-c="court">${t.courts.map((c,i)=>`<option value="${i}" ${i===m.court?'selected':''}>${e(c)}</option>`).join('')}</select></div></div>${mc()&&t.modes?.length>1&&ok?`<div class="f"><label for="mmo">PvP-Modus</label><select id="mmo" data-c="mmo">${[...new Set([...t.modes,modeOf(m)])].map(x=>`<option ${x===modeOf(m)?'selected':''}>${e(x)}</option>`).join('')}</select><span class="mut sm">Vorschlag nach den Lieblingsmodi beider Teams.</span></div>`:''}${m.st!=='open'?`<button class="red" data-a="reset">${S.sure==='reset'?'Wirklich alles löschen?':'Ergebnis zurücksetzen'}</button>`:''}`;
   openD(e(when),h);
 }
-const touch=m=>{if(modeOf(m))m.mode=modeOf(m);if(m.st==='open'){m.st='live';m.started=Date.now()}if(T().kind==='sets'&&!m.sets.length)m.sets=[[0,0]]};
+const touch=m=>{if(m.st==='open'){m.ta=R.res(m.a);m.tb=R.res(m.b);m.tl=true}if(modeOf(m))m.mode=modeOf(m);if(m.st==='open'){m.st='live';m.started=Date.now()}if(T().kind==='sets'&&!m.sets.length)m.sets=[[0,0]]};
 const need=()=>Math.ceil(T().bestOf/2);
 const setCur=(m,i,v)=>{v=Math.max(0,Math.min(999,Math.round(+v)||0));if(mc()){const w=need();if(v>=w&&(i?m.sa:m.sb)>=w)return toast('Das andere Team hat schon gewonnen.');v=Math.min(w,v)}if(T().kind==='sets')m.sets[m.sets.length-1][i]=v;else m[i?'sb':'sa']=v};
 const getCur=(m,i)=>T().kind==='sets'?m.sets.at(-1)[i]:m[i?'sb':'sa'];
@@ -471,12 +552,12 @@ function form(st,entries){
   <div class="g2" id="gw"><div class="f"><label for="gr">Gruppen</label><input id="gr" type="number" min="1" max="64" value="2"></div><div class="f"><label for="ad">Weiter pro Gruppe</label><input id="ad" type="number" min="1" max="8" value="2"></div><div class="f"><label for="wp">Punkte pro Sieg</label><input id="wp" type="number" min="1" max="5" value="3"></div></div>
   <div class="f"><label for="co">Plätze, Tische oder Arenen, mit Komma getrennt</label><input id="co" value="Platz 1, Platz 2"></div>
   <div class="g2"><div class="f"><label for="st">Beginn</label><input id="st" type="datetime-local" value="${stamp(d.getTime())}"></div><div class="f"><label for="du">Minuten pro Spiel</label><input id="du" type="number" min="1" max="600" value="12"></div><div class="f"><label for="pa">Minuten Pause</label><input id="pa" type="number" min="0" max="240" value="3"></div></div>
-  <label class="row f" id="shw" style="display:flex"><input type="checkbox" id="sh" checked>Reihenfolge der Teams auslosen</label><label class="row f" style="display:flex"><input type="checkbox" id="th" checked>Spiel um Platz 3</label>
+  <label class="row f" id="shw" style="display:flex"><input type="checkbox" id="sh" checked>Reihenfolge der Teams auslosen</label><label class="row f" style="display:flex"><input type="checkbox" id="th" checked>Spiel um Platz 3</label><label class="row f" style="display:flex"><input type="checkbox" id="ti" checked>Tippspiel für Zuschauer</label>
   <div class="note" id="pv"></div><button class="pri" style="width:100%" id="go">${st?'Turnier starten':'Turnier anlegen'}</button></form>`);
   if(st){
     const list=assemble(entries,st.signup.size),n=list.length,g=Math.max(1,Math.min(64,Math.floor(n/4)));TE={list};
     const V={n:st.name,kd:st.kindId,bo:st.bestOf,md:st.mode,sv:st.server||'',wp:st.winPts,co:st.courts.join(', '),st:st.start,du:st.dur,pa:st.pause,gr:g,ad:Math.max(1,Math.min(2,Math.floor(n/g)))};
-    for(const k in V)$('#'+k).value=V[k];$('#th').checked=st.third;S.fm=[...(st.modes||(st.kit?[st.kit]:[]))];TE.likes=likeMap(likesOf(entries));
+    for(const k in V)$('#'+k).value=V[k];$('#th').checked=st.third;$('#ti').checked=st.tipp!==false;S.fm=[...(st.modes||(st.kit?[st.kit]:[]))];TE.likes=likeMap(likesOf(entries));
   }else{TE=draft??={list:[newT(),newT()]};if(!S.fd)S.fm=[...(S.fd=['Sword','Axe','Crystal'])];else S.fm=[...S.fd]}
   moDraw();
   teDraw();
@@ -484,7 +565,7 @@ function form(st,entries){
 const parseTeams=s=>s.split('\n').map(l=>l.trim()).filter(Boolean).map((l,i)=>{const k=l.indexOf(':');return{id:'x'+i,name:(k>0?l.slice(0,k):l).trim().slice(0,40),players:k>0?[...new Set(l.slice(k+1).split(',').map(x=>x.trim().slice(0,40)).filter(Boolean))].slice(0,30):[]}});
 function read(){
   const v=i=>$('#'+i).value,n=(i,a,b)=>Math.max(a,Math.min(b,Math.round(+v(i))||a)),k=v('kd');
-  const c={name:v('n').trim(),kindId:k,kind:k==='sets'?'sets':'score',bestOf:k==='mc'?3:+v('bo'),mode:v('md'),groups:n('gr',1,64),adv:n('ad',1,8),winPts:n('wp',1,5),courts:v('co').split(',').map(x=>x.trim()).filter(Boolean).slice(0,20),kit:'',modes:k==='mc'?[...S.fm]:[],server:k==='mc'?v('sv').trim():'',start:v('st'),dur:n('du',1,600),pause:n('pa',0,240),third:$('#th').checked};
+  const c={name:v('n').trim(),kindId:k,kind:k==='sets'?'sets':'score',bestOf:k==='mc'?3:+v('bo'),mode:v('md'),groups:n('gr',1,64),adv:n('ad',1,8),winPts:n('wp',1,5),courts:v('co').split(',').map(x=>x.trim()).filter(Boolean).slice(0,20),kit:'',modes:k==='mc'?[...S.fm]:[],server:k==='mc'?v('sv').trim():'',start:v('st'),dur:n('du',1,600),pause:n('pa',0,240),third:$('#th').checked,tipp:$('#ti').checked};
   const su=v('sr')==='signup';if(su)c.signup={open:true,size:n('sz',1,10),max:n('mx',2,256)};
   const teams=su?[]:teTeams();let err='';
   if(su)err=!c.courts.length?'Trag mindestens einen Platz ein.':!c.start?'Wähl einen Beginn.':'';
@@ -524,6 +605,8 @@ function manage(){
   const t=T();S.sheet=null;
   openD('Verwalten',`<h3>Zeitplan verschieben</h3><p class="mut">Gilt für alle Spiele, die noch nicht begonnen haben.</p><div class="row">${[-10,-5,5,10,15].map(n=>`<button data-a="shift" data-n="${n}">${n>0?'+':'−'}${Math.abs(n)} Min.</button>`).join('')}</div><hr>
   <h3>Zuschauer einladen</h3><p>Schick einfach den Link. Zuschauer brauchen kein Konto.</p><button data-a="link">Link kopieren</button><hr>
+  <h3>Tippspiel</h3><p>${t.tipp?'Läuft. Zuschauer tippen im Reiter „Tippen“.':'Ist ausgeschaltet.'}</p><div class="row">${t.tipp?'<button data-a="tipAdmin">Auswerten</button>':''}<button data-a="tipOn">${t.tipp?'Ausschalten':'Einschalten'}</button></div><hr>
+  <h3>Discord-Namen der Spieler</h3><button data-a="dcList">Liste anzeigen</button><hr>
   <h3>Weitere Admins</h3><p>In Supabase unter Authentication einen Benutzer anlegen und dann im SQL Editor <code>select public.turnier_make_admin('mail@beispiel.at');</code> ausführen.</p><hr>
   <div class="f"><label for="en">Turniername</label><input id="en" maxlength="60" value="${e(t.name)}"></div>${mc()?`<div class="g2">${t.modes?.length?'':`<div class="f"><label for="ek">Kit oder Spielmodus</label><input id="ek" maxlength="40" value="${e(t.kit)}"></div>`}<div class="f"><label for="es">Server-Adresse</label><input id="es" maxlength="80" value="${e(t.server)}"></div></div>`:''}<div class="f"><strong>Teams und Spieler</strong><div id="te"></div></div><button class="pri" data-a="savet">Änderungen speichern</button><hr>
   <div class="row"><button data-a="new">Neues Turnier</button><button class="red" data-a="del">Turnier löschen</button></div>`);TE={fixed:true,list:t.teams.map(x=>({name:x.name,players:[...(x.players||[])],pend:''}))};teDraw();
@@ -548,7 +631,7 @@ const bclose=()=>{$('#beam').hidden=true;clearInterval(beamT);if(document.fullsc
 
 /* Bedienung */
 const A={
-  tab(b){S.view=b.dataset.v;history.replaceState(null,'','#'+S.id+'-'+S.view);paint()},
+  tab(b){S.view=b.dataset.v;history.replaceState(null,'','#'+S.id+'-'+S.view);paint();if(S.view==='tipp')loadTip()},
   open(b){if(!$('#beam').hidden)return;S.sheet=b.dataset.id;S.tie=false;S.sure=null;sheet()},
   close(){D.close()},
   tadd(){TE.list.push(newT());teDraw('tn'+(TE.list.length-1))},
@@ -569,14 +652,21 @@ const A={
   reset(){if(S.sure!=='reset'){S.sure='reset';return sheet()}S.sure=null;edit(m=>Object.assign(m,{st:'open',sa:0,sb:0,sets:[],p:[],win:null,started:null,ended:null}))},
   async shift(b){const n=+b.dataset.n,L=R.list.filter(m=>m.st==='open');D.querySelectorAll('[data-a=shift]').forEach(x=>x.disabled=true);await pool(L,m=>save({...clone(m),at:stamp(ms(m.at)+n*6e4)}));D.querySelectorAll('[data-a=shift]').forEach(x=>x.disabled=false);toast(`${L.length} Spiele um ${n>0?'+':'−'}${Math.abs(n)} Minuten verschoben.`)},
   moadd(){const i=$('#mon'),x=i.value.trim().replace(/\s+/g,' ');if(!x)return i.focus();const o=[...MODES,...S.fm].find(y=>y.toLowerCase()===x.toLowerCase())||x;if(!S.fm.includes(o))moSet([...S.fm,o]);i.value='';moDraw();i.focus()},
+  tip(b){tipSet(b.dataset.id,b.dataset.p)},tipAdmin,dcList,
+  tdraw(b){const l=S.tl.filter(x=>x.platz===1);const w=l[crypto.getRandomValues(new Uint32Array(1))[0]%l.length];$('#twin').textContent='Gewinner: '+w.discord;b.textContent='Nochmal auslosen'},
+  async tkick(b){const id=b.dataset.id;if(S.sure!=='tk'+id){S.sure='tk'+id;b.textContent='Wirklich?';return}S.sure=null;b.disabled=true;try{chk(await sb.rpc('turnier_tipp_weg',{p_tid:S.id,p_id:id}));loadTip();await tipAdmin()}catch(x){fail(x)}},
+  async tipOn(b){b.disabled=true;const t=T();try{await suSave(t,{tipp:!t.tipp});manage()}catch(x){fail(x);b.disabled=false}},
   login:auth,launch,
   ping(){const on=ls.get('ping')!=='1';ls.set('ping',on?'1':'0');if(on){beep();try{window.Notification?.permission==='default'&&Notification.requestPermission()?.catch?.(()=>{})}catch{}}paint()},
   remix(){TE.list=assemble(S.st.entries,S.st.t.signup.size);teDraw();toast('Neu ausgelost.')},
   sumore(){S.more=true;paint();$('#su0').focus()},
   async suopen(b){const t=T();b.disabled=true;try{await suSave(t,{signup:{...t.signup,open:!t.signup.open}});suManage()}catch(x){fail(x);b.disabled=false}},
+  suhide(b){setMine(mine().filter(x=>x.id!==b.dataset.id));delete S.own[b.dataset.id];paint()},
+  async suok(b){b.disabled=true;try{await okay([b.dataset.id])}catch(x){fail(x);b.disabled=false}},
+  async suall(){if(S.sure!=='all'){S.sure='all';return paint()}S.sure=null;try{await okay(suList().filter(a=>!a.ok).map(a=>a.id))}catch(x){fail(x)}},
   async sudel(b){const id=b.dataset.id;if(S.sure!=='del'+id){S.sure='del'+id;return paint()}S.sure=null;try{await db.doc(`t/${S.id}/a/${id}`).set({gone:true})}catch(x){fail(x)}},
   async suout(b){const id=b.dataset.id;if(S.sure!=='out'+id){S.sure='out'+id;return paint()}S.sure=null;b.disabled=true;const r=await sb.rpc('turnier_abmelden',{p_tid:S.id,p_id:id,p_code:mine().find(x=>x.id===id)?.code||''});
-    if(r.error){b.disabled=false;return toast(rpcErr(r.error))}setMine(mine().filter(x=>x.id!==id));S.A[id]={gone:true};paint();toast('Du bist abgemeldet.')},
+    if(r.error){b.disabled=false;return toast(rpcErr(r.error))}setMine(mine().filter(x=>x.id!==id));delete S.own[id];paint();toast('Du bist abgemeldet.')},
   link(){const l=location.origin+location.pathname+'#'+S.id;Promise.resolve().then(()=>navigator.clipboard.writeText(l)).then(()=>toast('Link kopiert.'),()=>toast(l))},
   async savet(){const t=clone(T()),n=teTeams(),nn=$('#en').value.trim();if(new Set(n.map(x=>x.name.toLowerCase())).size<n.length)return toast('Zwei Teams heißen gleich.');if(!nn)return toast('Der Name fehlt.');t.name=nn;if(mc()){if($('#ek'))t.kit=$('#ek').value.trim();t.server=$('#es').value.trim()}t.teams=t.teams.map((x,i)=>({...x,name:n[i].name,players:n[i].players}));const{id,...body}=t;try{await db.doc('t/'+id).set(body);D.close();toast('Gespeichert.')}catch(x){fail(x)}},
   async del(b){if(S.sure!=='del'){S.sure='del';b.textContent='Wirklich löschen? Das geht nicht rückgängig.';return}S.sure=null;b.disabled=true;const id=S.id,L=Object.keys(S.M);try{await db.doc('t/'+id).delete();D.close();toast('Turnier gelöscht.')}catch(x){fail(x)}},
@@ -584,16 +674,18 @@ const A={
 };
 const C={
   team(x){ls.set('team-'+S.id,x.value);paint()},
+  tsg(x){if(x.value)tipSet('_sieger',x.value)},
   tsel(x){S.id=x.value;history.replaceState(null,'','#'+S.id+'-'+S.view);if(db)sub();paint()},
   sc(x){edit(m=>{touch(m);setCur(m,+x.dataset.i,x.value);recheck(m)})},
   set(x){edit(m=>{m.sets[+x.dataset.j][+x.dataset.i]=Math.max(0,Math.min(999,Math.round(+x.value)||0));recheck(m)})},
   at(x){if(x.value)edit(m=>m.at=x.value.slice(0,16))},court(x){edit(m=>m.court=+x.value)},mo(x){moSet(x.checked?[...S.fm,x.value]:S.fm.filter(y=>y!==x.value));if(x.checked&&!S.fm.includes(x.value)){x.checked=false;toast('Mehr als 12 Modi gehen nicht.')}},mmo(x){edit(m=>m.mode=x.value)}
 };
 document.addEventListener('click',v=>{if(v.target===D)return D.close();const b=v.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
+document.addEventListener('input',v=>{if(v.target.id==='td')S.tn=v.target.value});
 document.addEventListener('change',v=>{if(v.target.id==='suSolo')return suSolo();const c=v.target.dataset.c;if(c)C[c](v.target);else if(v.target.closest('#f'))preview()});
 document.addEventListener('input',v=>{if(v.target.closest('#f'))preview()});
 document.addEventListener('focusout',v=>{if(S.sheet&&D.contains(v.target))setTimeout(()=>S.sheet&&sheet())});
-document.addEventListener('submit',v=>{v.preventDefault();({lf:doLogin,su:suSend}[v.target.id]||create)()});
+document.addEventListener('submit',v=>{v.preventDefault();({lf:doLogin,su:suSend,tf:tipJoin}[v.target.id]||create)()});
 addEventListener('keydown',v=>{if($('#beam').hidden)return;if(v.key==='Escape')bclose();if(v.key==='ArrowRight')A.bnext()});
 addEventListener('resize',()=>{if(!$('#beam').hidden)beam()});
 addEventListener('hashchange',()=>{pick();sub();paint()});
@@ -602,7 +694,7 @@ setInterval(()=>{if(R&&!document.hidden||ls.get('ping')==='1'&&R)paint()},30000)
 let sb=null;const CFG=window.CONFIG||{},SRC=new Set;
 const bad=x=>({code:x?.code==='42501'||x?.code==='PGRST301'||x?.status===401||x?.status===403?'invalid_argument':x?.code&&/^(22|23)/.test(x.code)?'bad_data':'unavailable',message:x?.message});
 const chk=r=>{if(r.error)throw bad({...r.error,message:r.error.message,status:r.status});return r.data};
-const seg=p=>p.split('/'),TAB={m:'turnier_spiele',a:'turnier_anmeldungen'};
+const seg=p=>p.split('/'),TAB={m:'turnier_spiele',a:'turnier_anmeldungen',s:'turnier_stand'};
 const snapOf=s=>({docs:[...s.rows.values()].map(r=>({id:r.id,exists:true,data:()=>r.data})),empty:!s.rows.size,metadata:{fromCache:false}});
 function take(s,row){const o=s.rows.get(row.id);if(o&&Date.parse(row.updated_at)<Date.parse(o.updated_at))return false;s.rows.set(row.id,row);return true}
 const ack=(tid,row,table)=>SRC.forEach(s=>{if(s.tid===tid&&s.table===table&&s.ready&&take(s,row))s.f(snapOf(s))});
@@ -628,7 +720,7 @@ function source(tid,f,sub){
     if(p.eventType==='DELETE'){if(!tid&&p.old?.id&&s.rows.delete(p.old.id))f(snapOf(s));return}
     if(p.new?.data&&take(s,p.new))f(snapOf(s));else pull(true);
   }).subscribe(st=>{s.live=st==='SUBSCRIBED';if(s.live)pull(false)});
-  const iv=setInterval(()=>{if(!document.hidden&&(!s.live||!s.ready))pull(false)},CFG.poll||30000);
+  const iv=setInterval(()=>{if(!document.hidden&&(!s.live||!s.ready||sub==='a'))pull(false)},CFG.poll||30000);
   const wake=()=>{if(!document.hidden)pull(false)};
   document.addEventListener('visibilitychange',wake);addEventListener('online',wake);
   return()=>{s.off=true;SRC.delete(s);clearInterval(iv);document.removeEventListener('visibilitychange',wake);removeEventListener('online',wake);sb.removeChannel(ch)};
@@ -646,7 +738,7 @@ const makeDb=()=>({
 async function who(){
   const{data}=await sb.auth.getSession(),ses=data?.session;S.mail=ses?.user?.email||'';
   if(!ses)S.admin=false;else{const r=await sb.rpc('turnier_is_admin');if(!r.error)S.admin=r.data===true}
-  $('#auth').textContent=ses?`Abmelden (${S.mail})`:'Admin-Login';paint();return!!ses;
+  sub();  $('#auth').textContent=ses?`Abmelden (${S.mail})`:'Admin-Login';paint();return!!ses;
 }
 function login(){
   S.sheet=null;openD('Admin-Login',`<form id="lf"><div class="f"><label for="lm">E-Mail</label><input id="lm" type="email" required autocomplete="username"></div><div class="f"><label for="lp">Passwort</label><input id="lp" type="password" required autocomplete="current-password"></div><div class="note" id="lerr" role="alert" hidden></div><button class="pri" id="lgo" style="width:100%">Anmelden</button></form><p class="mut sm" style="margin-top:14px">Nur für die Turnierleitung. Zum Zuschauen brauchst du kein Konto.</p>`);$('#lm').focus();
@@ -670,6 +762,6 @@ async function start(){
   setTimeout(()=>{if(S.mode==='load'){S.late=true;paint()}},10000);
   db.collection('t').onSnapshot(s=>{S.mode='live';S.ts=s.docs.map(d=>({...clone(d.data()),id:d.id}));pick();sub();paint()});
 }
-$('#ver')&&($('#ver').textContent='Version 10');
+$('#ver')&&($('#ver').textContent='Version 12');
 start();
 }

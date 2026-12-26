@@ -192,3 +192,9 @@ body.mc{--court:#1f5a49}
 @container (max-width:545px){.m{grid-template-columns:54px minmax(0,1fr);grid-template-areas:"t a" "t b" "t i";padding:13px 14px}.mh>:last-child{text-align:left}}
 td:not(:nth-child(2)){white-space:nowrap}
 body:not(.mc) :is(.hero,.sucount){background:#0f2747}body:not(.mc) .floor .top :is(button,select){background:#0f2747dd}body:not(.mc) .hero .cap{color:#c3d3ea}
+.sth{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;align-items:center}.st{font-size:14px;font-weight:500;padding:2px 10px;border-radius:7px;background:light-dark(#f6e3a6,#4d4216);color:light-dark(#4a3900,#ffe59a)}.st.ok{background:light-dark(#cfeeda,#1f5236);color:light-dark(#0f4a26,#b4f5c8)}
+.su{flex-wrap:wrap}.su>div:not(.acts){flex:1 1 180px}.su>.acts{flex:none}.acts .pri{background:var(--acc)}
+.inf2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px 14px;margin:0 0 18px}.inf2 dt{color:var(--mut)}.inf2 dd{margin:0}
+.tip{background:var(--card);border-radius:var(--rad);padding:14px 16px;margin-bottom:10px}.tg{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}.tg .em{width:24px;height:24px}.tb{display:flex;gap:6px;margin-top:10px}.tb button,.td{flex:1;background:var(--bg);padding:8px 6px;font-variant-numeric:tabular-nums}.td{width:100%;margin-top:8px}.tip [aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:600}
+.st.no{background:light-dark(#e3e8e5,#33433c);color:var(--mut)}.db .su{background:none}
+@media(max-width:400px){nav .in{gap:2px}nav button,nav button[aria-current]{font-size:14px}}

@@ -40,7 +40,12 @@ Dauert etwa 15 Minuten. Die Namen der Menüpunkte können sich leicht unterschei
 
 1. **Turnier anlegen**, bei "Wie kommen die Teams rein?" **Über eine Anmeldeseite** wählen, Spieler pro Team, maximale Teamzahl und bei Minecraft die PvP-Modi festlegen.
 2. **Verwalten > Anmelde-Link kopieren** und verschicken.
-3. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler möglichst nach gemeinsamen Lieblingsmodi zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
+3. Neue Anmeldungen **bestätigen** oder ablehnen. Wer sich angemeldet hat, sehen nur Admins, alle anderen sehen nur die Zahl der belegten Plätze.
+4. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler möglichst nach gemeinsamen Lieblingsmodi zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
+
+## Tippspiel
+
+Zuschauer tippen im Reiter **Tippen** und melden sich dafür mit ihrem Discord-Namen an. Richtiger Sieger 2 Punkte, genaues Ergebnis 1 Extrapunkt, Turniersieger 5 Punkte. Den Gewinner findest du unter **Verwalten > Tippspiel > Auswerten**. Dort lässt sich das Tippspiel auch ausschalten.
 
 ## Update von einer älteren Version
 
