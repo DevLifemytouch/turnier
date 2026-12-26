@@ -36,6 +36,16 @@ Dauert etwa 15 Minuten. Die Namen der Menüpunkte können sich leicht unterschei
 2. **Turnier anlegen > Beispiele einfügen** und anlegen.
 3. Den Link auf einem zweiten Handy öffnen, ohne Anmeldung. Ergebnisse sollten dort nach etwa einer Sekunde erscheinen. Dauert es bis zu 30 Sekunden, läuft der Live-Kanal nicht: `setup.sql` nochmal ausführen.
 
+## Anmeldeseite
+
+1. **Turnier anlegen**, bei "Wie kommen die Teams rein?" **Über eine Anmeldeseite** wählen, Spieler pro Team und maximale Teamzahl festlegen.
+2. **Verwalten > Anmelde-Link kopieren** und verschicken.
+3. Am Turniertag **Turnier starten**: schließt die Anmeldung, lost Einzelspieler zu und zeigt alle Teams zum Prüfen. Danach entsteht der Spielplan.
+
+## Update von einer älteren Version
+
+`setup.sql` nochmal komplett im SQL Editor ausführen (vorhandene Turniere bleiben) und danach `app.js` und `style.css` auf GitHub ersetzen.
+
 ## Vor jedem Turnier
 
 Supabase pausiert Gratis-Projekte nach etwa einer Woche mit wenig Nutzung. Schau ein paar Tage vorher ins Dashboard und starte das Projekt bei Bedarf wieder.

@@ -100,3 +100,7 @@ body.mc{--court:light-dark(#2d6a35,#24552b);--link:light-dark(#2d6a35,#8fd08a)}.
 #fit .bm.live{border-color:var(--yel);box-shadow:0 0 0 2px var(--yel)}
 @media(prefers-reduced-motion:no-preference){.lv{animation:p 1.6s infinite}@keyframes p{50%{opacity:.6}}}
 footer{padding-block:0 32px}footer button{border:0;background:none;color:var(--mut);font-size:14px;padding-inline:0}
+.sucount{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding-block:18px 34px}.sucount .num{font-size:clamp(56px,12vw,110px);font-weight:700;line-height:1}.sucount small{font-size:.45em}
+.mc .sucount{text-shadow:0 2px 0 #0009}
+.solo{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--mut);border-radius:8px;margin-bottom:16px;cursor:pointer;font-weight:500}.solo:has(:checked){background:var(--soft);border-color:var(--court);box-shadow:0 0 0 1px var(--court)}
+.su{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.mini{font-size:14px;flex:none}
